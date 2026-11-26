@@ -657,3 +657,71 @@ function openTopicDialog(topic, onChange) {
   });
   dialog.showModal();
 }
+
+/* ---------- Similarity (duplicate) checker ---------- */
+
+function similarityPanelHtml(result, { checking = false, semantic = false } = {}) {
+  if (checking) return loading(semantic ? t("similarity.checkingAi") : t("similarity.checking"));
+  if (!result) return "";
+  const { matches, semantic_used: semanticUsed } = result;
+  const engineNote = `<p class="engine-note">${semanticUsed ? t("similarity.engineAi") : t("similarity.engineLexical")}</p>`;
+  if (!matches.length) {
+    return `<div class="similarity similarity--ok"><div class="similarity__head"><span>${t("similarity.noneTitle")}</span></div>
+      <p class="muted" style="font-size:14px">${t("similarity.noneText")}</p>${engineNote}</div>`;
+  }
+  const hasDuplicate = matches.some((match) => match.is_duplicate);
+  return `
+    <div class="similarity ${hasDuplicate ? "similarity--block" : "similarity--warn"}">
+      <div class="similarity__head">
+        <span>${hasDuplicate ? t("similarity.duplicate") : t("similarity.similar")}</span>
+        <span class="muted" style="font-weight:400;font-size:13px">${t("similarity.matches", { count: matches.length })}</span>
+      </div>
+      ${matches.map(matchHtml).join("")}
+      ${engineNote}
+    </div>`;
+}
+
+function matchHtml(match) {
+  const method = match.method === "semantic" ? t("similarity.methodSemantic") : t("similarity.methodLexical");
+  return `
+    <div class="match ${match.is_duplicate ? "match--dup" : ""}">
+      <div><strong>${escapeHtml(match.title)}</strong>
+        <div class="meta" style="margin-top:4px"><span>${t(`status.${match.status}`)}</span><span>${escapeHtml(match.professor_name)}</span><span>${method}</span></div>
+        ${match.reason ? `<p class="match__reason">${escapeHtml(match.reason)}</p>` : ""}</div>
+      <div class="match__score"><span>${t("similarity.percent", { percent: Math.round(match.score * 100) })}</span>
+        <div class="bar__track"><div class="bar__fill" style="width:${match.score * 100}%"></div></div></div>
+    </div>`;
+}
+
+async function viewSimilarityChecker(view) {
+  view.innerHTML = `
+    ${pageHeader({ eyebrow: t("checker.eyebrow"), title: t("checker.title"), lead: t("checker.lead") })}
+    <div class="grid-2">
+      <form class="form panel" id="check-form">
+        <div class="field"><label for="title">${t("checker.titleLabel")}</label>
+          <input class="input" id="title" name="title" required placeholder="${t("checker.titlePlaceholder")}"></div>
+        <div class="field"><label for="description">${t("checker.descriptionLabel")}</label>
+          <textarea class="textarea" id="description" name="description" placeholder="${t("checker.descriptionPlaceholder")}"></textarea></div>
+        <div class="field"><label for="keywords">${t("checker.keywordsLabel")}</label>
+          <input class="input" id="keywords" name="keywords" placeholder="${t("common.commaSeparated")}"></div>
+        <div class="form-actions"><button class="btn btn--primary" type="submit">${t("checker.submit")}</button></div>
+      </form>
+      <div id="similarity-result" aria-live="polite">${emptyState(t("checker.emptyTitle"), t("checker.emptyText"))}</div>
+    </div>`;
+
+  const form = view.querySelector("#check-form");
+  const result = view.querySelector("#similarity-result");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (form.title.value.trim().length < 3) return showToast(t("checker.titleRequired"), true);
+    result.innerHTML = similarityPanelHtml(null, { checking: true, semantic: state.ai.enabled });
+    await withBusyButton(submitButton(event), null, async () => {
+      try {
+        const similarity = await api("/api/topics/similarity", { method: "POST", body: { ...formToObject(form), semantic: true } });
+        result.innerHTML = similarityPanelHtml(similarity);
+      } catch (error) {
+        result.innerHTML = errorAlert(error);
+      }
+    });
+  });
+}
