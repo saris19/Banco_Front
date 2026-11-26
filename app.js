@@ -1002,3 +1002,46 @@ async function viewReceivedApplications(view) {
   statusFilter.addEventListener("change", load);
   await load();
 }
+
+/* ---------- Admin: users ---------- */
+
+async function viewUsers(view) {
+  view.innerHTML = `
+    ${pageHeader({ eyebrow: t("users.eyebrow"), title: t("users.title"), lead: t("users.lead") })}
+    <div class="cols">
+      <div id="users">${skeletons()}</div>
+      <form class="form panel" id="professor-form">
+        <h2 class="panel__title">${t("users.formTitle")}</h2>
+        <div class="field"><label for="p-name">${t("users.name")}</label><input class="input" id="p-name" name="full_name" required></div>
+        <div class="field"><label for="p-email">${t("users.email")}</label><input class="input" id="p-email" name="email" type="email" required></div>
+        <div class="field"><label for="p-program">${t("users.program")}</label><input class="input" id="p-program" name="program"></div>
+        <div class="field"><label for="p-pass">${t("users.tempPassword")}</label><input class="input" id="p-pass" name="password" type="text" minlength="6" required></div>
+        <div id="p-error"></div>
+        <div class="form-actions"><button class="btn btn--primary" type="submit">${t("users.submit")}</button></div>
+      </form>
+    </div>`;
+
+  const usersBox = view.querySelector("#users");
+  const load = async () => {
+    const users = await api("/api/admin/users");
+    usersBox.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>${t("users.colName")}</th><th>${t("users.colEmail")}</th><th>${t("users.colRole")}</th></tr></thead>
+      <tbody>${users.map((user) => `<tr><td>${escapeHtml(user.full_name)}</td><td class="mono">${escapeHtml(user.email)}</td><td>${t(`roles.${user.role}`)}</td></tr>`).join("")}</tbody>
+    </table></div>`;
+  };
+
+  const form = view.querySelector("#professor-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/admin/professors", { method: "POST", body: formToObject(form) });
+      form.reset();
+      view.querySelector("#p-error").innerHTML = "";
+      showToast(t("users.created"));
+      load();
+    } catch (error) {
+      view.querySelector("#p-error").innerHTML = errorAlert(error);
+    }
+  });
+  await load();
+}
