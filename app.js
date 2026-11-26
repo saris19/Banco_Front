@@ -937,3 +937,68 @@ async function viewPublishTopic(view) {
     });
   });
 }
+
+/* ---------- Professor/Admin: received applications ---------- */
+
+async function viewReceivedApplications(view) {
+  const isAdmin = state.user.role === "admin";
+  view.innerHTML = `
+    ${pageHeader({
+      eyebrow: isAdmin ? t("received.eyebrowAdmin") : t("received.eyebrowProfessor"),
+      title: t("received.title"),
+      lead: t("received.lead"),
+      actions: `
+        <label class="visually-hidden" for="status-filter">${t("explore.statusLabel")}</label>
+        <select class="select" id="status-filter" style="min-width:180px">
+          <option value="pending">${t("received.filterPending")}</option><option value="accepted">${t("received.filterAccepted")}</option>
+          <option value="rejected">${t("received.filterRejected")}</option><option value="">${t("received.filterAll")}</option>
+        </select>`,
+    })}
+    <div id="list">${skeletons()}</div>`;
+  const list = view.querySelector("#list");
+  const statusFilter = view.querySelector("#status-filter");
+
+  const load = async () => {
+    list.innerHTML = skeletons();
+    const query = statusFilter.value ? `?status=${statusFilter.value}` : "";
+    const applications = await api(`/api/applications/received${query}`);
+    if (!applications.length) {
+      list.innerHTML = emptyState(t("received.emptyTitle"), t("received.emptyText"));
+      return;
+    }
+    list.innerHTML = `<div class="entries">${applications.map((application) => `
+      <article class="entry">
+        <div class="entry__head">
+          <div><h3>${escapeHtml(application.student_name)}</h3><div class="muted mono">${escapeHtml(application.student_email)}</div></div>
+          ${statusLabel(application.status)}
+        </div>
+        <div class="muted" style="font-size:14px">${t("received.topic")} <strong style="color:var(--text)">${escapeHtml(application.topic_title)}</strong></div>
+        <p class="quote">${escapeHtml(application.motivation)}</p>
+        ${applicationResponseHtml(application, t("received.feedback"))}
+        ${application.status === "pending" ? `
+          <form class="form" data-review="${application.id}" style="gap:12px">
+            <div class="field"><label for="fb-${application.id}">${t("received.feedbackLabel")}</label>
+              <textarea class="textarea" id="fb-${application.id}" name="feedback" style="min-height:70px"></textarea></div>
+            <div class="form-actions">
+              <button class="btn btn--primary btn--sm" type="submit" value="accepted">${t("received.accept")}</button>
+              <button class="btn btn--danger btn--sm" type="submit" value="rejected">${t("received.reject")}</button>
+            </div>
+          </form>` : ""}
+        <div class="meta" style="margin-top:0"><span>${t("common.sent", { date: formatDateTime(application.created_at) })}</span></div>
+      </article>`).join("")}</div>`;
+
+    list.querySelectorAll("[data-review]").forEach((form) =>
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const decision = submitButton(event).value;
+        try {
+          await api(`/api/applications/${form.dataset.review}/review`, { method: "POST", body: { decision, feedback: form.feedback.value } });
+          showToast(decision === "accepted" ? t("received.acceptedToast") : t("received.rejectedToast"));
+          load();
+        } catch (error) { showToast(error.message, true); }
+      })
+    );
+  };
+  statusFilter.addEventListener("change", load);
+  await load();
+}
