@@ -196,3 +196,123 @@ async function api(path, { method = "GET", body } = {}) {
   }
   return data;
 }
+
+/* ---------- Shell & router ---------- */
+
+function navItems(role) {
+  const common = [
+    { hash: "#/", label: t("nav.home") },
+    { hash: "#/topics", label: t("nav.explore") },
+    { hash: "#/check", label: t("nav.check") },
+  ];
+  if (role === "student") {
+    return [
+      ...common,
+      ...(state.ai.enabled ? [{ hash: "#/recommendations", label: t("nav.recommend") }] : []),
+      { hash: "#/applications", label: t("nav.myApplications") },
+      { hash: "#/thesis", label: t("nav.myThesis") },
+    ];
+  }
+  if (role === "professor") {
+    return [
+      ...common,
+      { hash: "#/my-topics", label: t("nav.myTopics") },
+      { hash: "#/received", label: t("nav.applications") },
+      { hash: "#/thesis", label: t("nav.advisees") },
+    ];
+  }
+  return [
+    ...common,
+    { hash: "#/received", label: t("nav.applications") },
+    { hash: "#/thesis", label: t("nav.tracking") },
+    { hash: "#/users", label: t("nav.users") },
+  ];
+}
+
+function brandHtml() {
+  return `<span class="brand__seal" aria-hidden="true">BG</span>
+    <span><span class="brand__name">${t("common.appName")}</span><span class="brand__sub">${t("common.brandSub")}</span></span>`;
+}
+
+function renderShell() {
+  const currentBase = parseHash().base;
+  const items = navItems(state.user.role);
+  const current = items.find((item) => item.hash === currentBase) ?? items[0];
+  const links = items
+    .map((item) => `<li><a class="nav-link" href="${item.hash}" ${currentBase === item.hash ? 'aria-current="page"' : ""}>${item.label}</a></li>`)
+    .join("");
+
+  appRoot.innerHTML = `
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#/">${brandHtml()}</a>
+        <nav class="sidebar__nav" aria-label="${t("nav.mainLabel")}"><ul>${links}</ul></nav>
+        <div class="sidebar__foot">
+          <div class="sidebar__user"><strong>${escapeHtml(state.user.full_name)}</strong><span>${t(`roles.${state.user.role}`)}</span></div>
+          <p class="sidebar__ai">${state.ai.enabled ? t("nav.aiOn") : t("nav.aiOff")}</p>
+          <button class="link-btn" id="logout">${t("common.logout")}</button>
+        </div>
+      </aside>
+      <div class="scrim" id="scrim"></div>
+      <div class="layout__main">
+        <header class="topbar">
+          <button class="icon-btn menu-toggle" aria-expanded="false" aria-controls="sidebar" aria-label="${t("common.menu")}">${icon("menu", { size: 20 })}</button>
+          <span class="topbar__crumb">${t("common.appName")} / <strong>${current.label}</strong></span>
+          <span class="topbar__date">${todayLabel()}</span>
+        </header>
+        <main class="content" id="view"></main>
+      </div>
+    </div>`;
+
+  const sidebar = appRoot.querySelector("#sidebar");
+  const scrim = appRoot.querySelector("#scrim");
+  const toggle = appRoot.querySelector(".menu-toggle");
+  const setMenu = (open) => {
+    sidebar.classList.toggle("is-open", open);
+    scrim.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setMenu(!sidebar.classList.contains("is-open")));
+  scrim.addEventListener("click", () => setMenu(false));
+  appRoot.querySelector("#logout").addEventListener("click", async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    state.user = null;
+    location.hash = "";
+    renderLogin();
+  });
+}
+
+const routes = {
+  "#/": viewDashboard,
+  "#/topics": viewExplore,
+  "#/check": viewSimilarityChecker,
+  "#/recommendations": viewRecommendations,
+  "#/applications": viewMyApplications,
+  "#/my-topics": viewMyTopics,
+  "#/publish": viewPublishTopic,
+  "#/received": viewReceivedApplications,
+  "#/users": viewUsers,
+  "#/thesis": viewThesis,
+};
+
+/** "#/thesis/12" -> { base: "#/thesis", param: "12" } */
+function parseHash() {
+  const [, section = "", param = null] = (location.hash || "#/").split("/");
+  return { base: `#/${section}`, param };
+}
+
+async function router() {
+  if (dialog.open) dialog.close();
+  if (!state.user) return renderLogin();
+  renderShell();
+  const view = document.getElementById("view");
+  const { base, param } = parseHash();
+  const handler = routes[base] ?? viewDashboard;
+  try {
+    await handler(view, param);
+  } catch (error) {
+    view.innerHTML = emptyState(t("common.loadError"), escapeHtml(error.message),
+      `<button class="btn btn--secondary" onclick="location.reload()">${t("common.retry")}</button>`);
+  }
+  window.scrollTo(0, 0);
+}
