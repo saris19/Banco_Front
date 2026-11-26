@@ -1084,3 +1084,44 @@ async function viewTrackList(view) {
         <td><a href="#/thesis/${track.application_id}">${t("thesis.open")}</a></td>
       </tr>`).join("")}</tbody></table></div>`;
 }
+
+function trackHeaderHtml(track, eyebrow) {
+  const isStudent = state.user.role === "student";
+  const { progress } = track;
+  return `
+    <header class="page-header" style="display:block">
+      <p class="eyebrow">${eyebrow} · ${escapeHtml(track.research_line)}</p>
+      <h1 class="page-title">${escapeHtml(track.topic_title)}</h1>
+      <div class="summary">
+        <span>${isStudent ? t("thesis.advisor", { name: `<strong>${escapeHtml(track.advisor_name)}</strong>` })
+          : t("thesis.student", { name: `<strong>${escapeHtml(track.student_name)}</strong>` })}</span>
+        ${progress.submitted ? `<span>${t("thesis.toReviewCount", { count: progress.submitted })}</span>` : ""}
+        ${progress.overdue ? `<span class="summary__alert">${t("thesis.overdueCount", { count: progress.overdue })}</span>` : ""}
+      </div>
+      <div class="summary-progress">${progressLine(progress)}</div>
+    </header>`;
+}
+
+function milestoneHtml(milestone, actionsHtml) {
+  const visualStatus = milestone.is_overdue ? "overdue" : milestone.status;
+  return `
+    <li class="milestone milestone--${visualStatus}" id="milestone-${milestone.id}">
+      <span class="milestone__number" aria-hidden="true"></span>
+      <div class="milestone__body">
+        <div class="milestone__head">
+          <div><h3>${escapeHtml(milestone.title)}</h3>
+            <p class="milestone__date">${t("thesis.due", { date: formatDay(milestone.due_date) })}${milestone.status !== "approved" ? dueHtml(milestone) : ""}</p></div>
+          <div class="milestone__statuses">${statusLabel(milestone.status)}${milestone.is_overdue ? statusLabel("overdue") : ""}</div>
+        </div>
+        ${milestone.description ? `<div><div class="label">${t("thesis.deliverable")}</div><p>${escapeHtml(milestone.description)}</p></div>` : ""}
+        ${milestone.submission_text ? `
+          <div class="delivery">
+            <div class="label">${t("thesis.yourDelivery")} · ${t("thesis.submittedOn", { date: formatDateTime(milestone.submitted_at) })}</div>
+            <p>${escapeHtml(milestone.submission_text)}</p>
+            ${milestone.submission_url ? `<a href="${escapeHtml(milestone.submission_url)}" target="_blank" rel="noopener noreferrer">${t("thesis.openLink")}</a>` : ""}
+          </div>` : ""}
+        ${milestone.advisor_feedback ? `<div class="feedback"><strong>${t("thesis.advisorFeedback")}:</strong> ${escapeHtml(milestone.advisor_feedback)}</div>` : ""}
+        ${actionsHtml}
+      </div>
+    </li>`;
+}
