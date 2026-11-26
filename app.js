@@ -316,3 +316,92 @@ async function router() {
   }
   window.scrollTo(0, 0);
 }
+
+/* ---------- Auth ---------- */
+
+function renderLogin(mode = "login") {
+  appRoot.innerHTML = `
+    <div class="auth">
+      <section class="auth__intro">
+        <a class="brand" href="#/">${brandHtml()}</a>
+        <div>
+          <h1 class="auth__title">${t("auth.title")}</h1>
+          <p class="auth__lead">${t("auth.lead")}</p>
+        </div>
+        <ol class="auth__points">
+          ${["point1", "point2", "point3"].map((key) => `
+            <li><div><strong>${t(`auth.${key}Title`)}</strong><span>${t(`auth.${key}`)}</span></div></li>`).join("")}
+        </ol>
+      </section>
+      <section class="auth__panel">
+        <h2>${mode === "login" ? t("auth.panelLogin") : t("auth.panelRegister")}</h2>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="${mode === "login"}" data-mode="login">${t("auth.loginTab")}</button>
+          <button role="tab" aria-selected="${mode === "register"}" data-mode="register">${t("auth.registerTab")}</button>
+        </div>
+        ${mode === "register" ? `<p class="hint">${t("auth.panelRegisterLead")}</p>` : ""}
+        <div id="auth-error"></div>
+        ${mode === "login" ? loginFormHtml() : registerFormHtml()}
+      </section>
+    </div>`;
+
+  appRoot.querySelectorAll("[data-mode]").forEach((tab) => tab.addEventListener("click", () => renderLogin(tab.dataset.mode)));
+
+  const form = appRoot.querySelector("form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = submitButton(event);
+    submit.disabled = true;
+    try {
+      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      state.user = await api(endpoint, { method: "POST", body: formToObject(form) });
+      await loadAiStatus();
+      location.hash = "#/";
+      router();
+    } catch (error) {
+      appRoot.querySelector("#auth-error").innerHTML = errorAlert(error);
+      submit.disabled = false;
+    }
+  });
+
+  appRoot.querySelectorAll("[data-demo]").forEach((button) =>
+    button.addEventListener("click", () => {
+      form.email.value = button.dataset.demo;
+      form.password.value = DEMO_PASSWORD;
+      form.requestSubmit();
+    })
+  );
+}
+
+function loginFormHtml() {
+  return `
+    <form class="form" novalidate>
+      <div class="field"><label for="email">${t("auth.email")}</label>
+        <input class="input" id="email" name="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="password">${t("auth.password")}</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn btn--primary btn--block" type="submit">${t("auth.submitLogin")}</button>
+    </form>
+    <div class="demo">
+      <p class="demo__title">${t("auth.demoTitle")} · ${t("auth.demoHint", { password: `<span class="mono">${DEMO_PASSWORD}</span>` })}</p>
+      <ul>${DEMO_ACCOUNTS.map((account) => `
+        <li><button type="button" data-demo="${account.email}"><strong>${escapeHtml(account.name)}</strong><span>${t(account.roleKey)}</span></button></li>`).join("")}
+      </ul>
+    </div>`;
+}
+
+function registerFormHtml() {
+  return `
+    <form class="form" novalidate>
+      <div class="field"><label for="full_name">${t("auth.fullName")}</label>
+        <input class="input" id="full_name" name="full_name" required minlength="3"></div>
+      <div class="field"><label for="email">${t("auth.email")}</label>
+        <input class="input" id="email" name="email" type="email" required></div>
+      <div class="field"><label for="program">${t("auth.program")}</label>
+        <input class="input" id="program" name="program"></div>
+      <div class="field"><label for="password">${t("auth.password")}</label>
+        <input class="input" id="password" name="password" type="password" minlength="6" required>
+        <span class="hint">${t("auth.passwordHint")}</span></div>
+      <button class="btn btn--primary btn--block" type="submit">${t("auth.submitRegister")}</button>
+    </form>`;
+}
