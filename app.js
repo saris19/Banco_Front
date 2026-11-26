@@ -405,3 +405,133 @@ function registerFormHtml() {
       <button class="btn btn--primary btn--block" type="submit">${t("auth.submitRegister")}</button>
     </form>`;
 }
+
+/* ---------- Dashboard ---------- */
+
+const SHORTCUTS = {
+  student: [["#/topics", "explore"], ["#/check", "check"], ["#/recommendations", "recommend", true], ["#/thesis", "thesis"]],
+  professor: [["#/publish", "publish"], ["#/received", "review"], ["#/thesis", "advisees"]],
+  admin: [["#/users", "users"], ["#/thesis", "tracking"], ["#/received", "review"]],
+};
+
+const HEADER_ACTIONS = {
+  student: [["#/topics", "nav.explore", "primary"], ["#/check", "nav.check", "secondary"]],
+  professor: [["#/publish", "myTopics.publish", "primary"], ["#/received", "nav.applications", "secondary"]],
+  admin: [["#/thesis", "nav.tracking", "primary"], ["#/users", "nav.users", "secondary"]],
+};
+
+function statHtml(value, label, alert = false) {
+  return `<div class="stat"><div class="stat__value ${alert && value > 0 ? "stat__value--alert" : ""}">${value}</div><div class="stat__label">${label}</div></div>`;
+}
+
+async function viewDashboard(view) {
+  view.innerHTML = skeletons(3);
+  const { role, full_name } = state.user;
+  const [stats, tracks, extra] = await Promise.all([
+    api("/api/admin/stats"),
+    api("/api/milestones/tracks"),
+    role === "student" ? api("/api/applications/mine")
+      : role === "professor" ? api("/api/applications/received?status=pending") : Promise.resolve([]),
+  ]);
+
+  const studentTrack = role === "student" ? tracks[0] : null;
+  const toReview = tracks.reduce((sum, track) => sum + track.progress.submitted, 0);
+  const overdue = tracks.reduce((sum, track) => sum + track.progress.overdue, 0);
+
+  const statCells = {
+    student: [
+      statHtml(stats.topics.available, t("dashboard.kpiAvailable")),
+      statHtml(stats.topics.assigned, t("dashboard.kpiAssigned")),
+      statHtml(extra.filter((a) => a.status === "pending").length, t("dashboard.kpiMyApplications")),
+      statHtml(studentTrack ? `${studentTrack.progress.percent}%` : "—", t("dashboard.kpiProgress")),
+    ],
+    professor: [
+      statHtml(extra.length, t("dashboard.kpiPending")),
+      statHtml(tracks.length, t("dashboard.kpiAdvisees")),
+      statHtml(toReview, t("dashboard.kpiToReview")),
+      statHtml(overdue, t("dashboard.kpiOverdue"), true),
+    ],
+    admin: [
+      statHtml(stats.topics.available, t("dashboard.kpiAvailable")),
+      statHtml(stats.topics.assigned, t("dashboard.kpiAssigned")),
+      statHtml(stats.applications.pending, t("dashboard.kpiPending")),
+      statHtml(stats.milestones.overdue, t("dashboard.kpiOverdue"), true),
+    ],
+  }[role];
+
+  const maxLine = Math.max(1, ...stats.topics_by_research_line.map((line) => line.count));
+  const shortcuts = SHORTCUTS[role].filter(([, , needsAi]) => !needsAi || state.ai.enabled);
+
+  view.innerHTML = `
+    ${pageHeader({
+      eyebrow: todayLabel(),
+      title: t("dashboard.hello", { name: escapeHtml(full_name.split(" ")[0]) }),
+      lead: t(`dashboard.headline.${role}`),
+      actions: HEADER_ACTIONS[role].map(([href, key, kind]) => `<a class="btn btn--${kind}" href="${href}">${t(key)}</a>`).join(""),
+    })}
+
+    <section class="stats" aria-label="KPI">${statCells.join("")}</section>
+
+    ${studentTrack ? `
+      <section class="panel" style="margin-bottom:var(--space-5)">
+        <div class="panel__head"><h2 class="panel__title">${t("dashboard.myThesisTitle")}</h2>
+          <a href="#/thesis">${t("dashboard.openThesis")}</a></div>
+        <h3>${escapeHtml(studentTrack.topic_title)}</h3>
+        <p class="hint" style="margin-bottom:var(--space-3)">${t("thesis.advisor", { name: escapeHtml(studentTrack.advisor_name) })}</p>
+        <div style="max-width:480px">${progressLine(studentTrack.progress)}</div>
+      </section>` : ""}
+
+    <div class="cols">
+      <section class="panel">
+        <div class="panel__head"><h2 class="panel__title">${t("dashboard.upcomingTitle")}</h2>
+          <a href="#/thesis">${t("dashboard.viewAll")}</a></div>
+        ${upcomingHtml(tracks, role)}
+      </section>
+      <div style="display:grid;gap:var(--space-5)">
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">${t("dashboard.byLine")}</h2></div>
+          <div class="bars">
+            ${stats.topics_by_research_line.length
+              ? stats.topics_by_research_line.map((line) => `
+                <div class="bar">
+                  <span class="bar__label"><span>${escapeHtml(line.research_line)}</span></span>
+                  <div class="bar__track" role="img" aria-label="${t("dashboard.topicsCount", { count: line.count })}">
+                    <div class="bar__fill" style="width:${(line.count / maxLine) * 100}%"></div></div>
+                  <span class="bar__value">${line.count}</span>
+                </div>`).join("")
+              : `<p class="muted">${t("dashboard.noTopics")}</p>`}
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">${t("dashboard.quickActions")}</h2></div>
+          <ul class="link-list">
+            ${shortcuts.map(([href, key]) => {
+              const [title, text] = t(`dashboard.shortcuts.${key}`);
+              return `<li><a href="${href}">${title}</a><p>${text}</p></li>`;
+            }).join("")}
+          </ul>
+        </section>
+      </div>
+    </div>`;
+}
+
+/** Next milestones waiting for someone (student delivery or advisor review), soonest first. */
+function upcomingHtml(tracks, role) {
+  const items = tracks
+    .flatMap((track) => track.milestones.filter((m) => m.status !== "approved").map((milestone) => ({ milestone, track })))
+    .sort((a, b) => a.milestone.due_date.localeCompare(b.milestone.due_date))
+    .slice(0, 6);
+  if (!items.length) return `<p class="muted">${t("dashboard.upcomingEmpty")}</p>`;
+  const whoHeader = role === "student" ? t("thesis.colTopic") : t("thesis.colStudent");
+  return `
+    <div class="table-wrap table--plain"><table>
+      <thead><tr><th>${t("thesis.dueLabel")}</th><th>${t("thesis.titleLabel")}</th><th>${whoHeader}</th><th>${t("myTopics.colStatus")}</th></tr></thead>
+      <tbody>${items.map(({ milestone, track }) => `
+        <tr>
+          <td class="date">${formatDay(milestone.due_date)}</td>
+          <td>${escapeHtml(milestone.title)}</td>
+          <td class="muted">${escapeHtml(role === "student" ? track.topic_title : track.student_name)}</td>
+          <td style="white-space:nowrap">${dueHtml(milestone)}</td>
+        </tr>`).join("")}</tbody>
+    </table></div>`;
+}
