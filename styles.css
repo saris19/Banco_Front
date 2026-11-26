@@ -134,3 +134,26 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn--block { width: 100%; }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius); border: 1px solid transparent; background: transparent; color: var(--text-muted); cursor: pointer; }
 .icon-btn:hover { color: var(--text); border-color: var(--border); }
+
+/* ===== Page header ===== */
+.page-header {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4);
+  padding-bottom: var(--space-5); margin-bottom: var(--space-6); border-bottom: 1px solid var(--border);
+}
+.eyebrow { font-size: 13px; color: var(--text-muted); margin-bottom: var(--space-2); }
+.page-title { font-size: clamp(1.7rem, 3vw, 2.25rem); }
+.page-lead { margin-top: var(--space-2); color: var(--text-muted); max-width: 640px; font-size: 15.5px; }
+.page-header__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.back-link { display: inline-block; margin-bottom: var(--space-4); font-size: 14px; }
+.section { margin-top: var(--space-7); }
+.section-title { font-family: var(--font-serif); font-size: 20px; margin-bottom: var(--space-4); }
+.section-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.section-head > * { margin-bottom: 0; }
+
+/* ===== Panels ===== */
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-5); }
+.panel__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-4); }
+.panel__title { font-family: var(--font-serif); font-size: 18px; }
+.panel h3 { font-size: 16px; margin-bottom: var(--space-2); }
+.cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
