@@ -822,3 +822,118 @@ function applicationResponseHtml(application, label) {
   const text = application.feedback || (application.closure_reason ? t(`closureReasons.${application.closure_reason}`) : "");
   return text ? `<div class="feedback"><strong>${label}</strong> ${escapeHtml(text)}</div>` : "";
 }
+
+/* ---------- Professor: my topics & publish ---------- */
+
+async function viewMyTopics(view) {
+  view.innerHTML = `
+    ${pageHeader({
+      eyebrow: t("myTopics.eyebrow"), title: t("myTopics.title"), lead: t("myTopics.lead"),
+      actions: `<a class="btn btn--primary" href="#/publish">${t("myTopics.publish")}</a>`,
+    })}
+    <div id="list">${skeletons()}</div>`;
+  const list = view.querySelector("#list");
+
+  const load = async () => {
+    const topics = await api("/api/topics/mine");
+    if (!topics.length) {
+      list.innerHTML = emptyState(t("myTopics.emptyTitle"), t("myTopics.emptyText"),
+        `<a class="btn btn--primary" href="#/publish">${t("myTopics.publish")}</a>`);
+      return;
+    }
+    list.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>${t("myTopics.colTopic")}</th><th>${t("myTopics.colLine")}</th><th>${t("myTopics.colStatus")}</th>
+        <th class="num">${t("myTopics.colSeats")}</th><th class="num">${t("myTopics.colPending")}</th><th><span class="visually-hidden">${t("myTopics.colActions")}</span></th></tr></thead>
+      <tbody>${topics.map((topic) => `
+        <tr>
+          <td><strong>${escapeHtml(topic.title)}</strong><div class="muted" style="font-size:13px">${formatDateTime(topic.created_at)}</div></td>
+          <td>${escapeHtml(topic.research_line)}</td>
+          <td>${statusLabel(topic.status)}</td>
+          <td class="num mono">${topic.accepted_count}/${topic.max_students}</td>
+          <td class="num mono">${topic.pending_count}</td>
+          <td>${topic.status === "available" && topic.accepted_count === 0
+            ? `<button class="btn btn--ghost btn--sm" data-close-topic="${topic.id}">${t("myTopics.close")}</button>`
+            : topic.status === "closed" ? `<button class="btn btn--ghost btn--sm" data-reopen="${topic.id}">${t("myTopics.reopen")}</button>` : ""}</td>
+        </tr>`).join("")}</tbody></table></div>`;
+
+    list.querySelectorAll("[data-close-topic]").forEach((button) => button.addEventListener("click", async () => {
+      if (!confirm(t("myTopics.confirmClose"))) return;
+      try { await api(`/api/topics/${button.dataset.closeTopic}/close`, { method: "POST" }); showToast(t("myTopics.closed")); load(); }
+      catch (error) { showToast(error.message, true); }
+    }));
+    list.querySelectorAll("[data-reopen]").forEach((button) => button.addEventListener("click", async () => {
+      try { await api(`/api/topics/${button.dataset.reopen}/reopen`, { method: "POST" }); showToast(t("myTopics.reopened")); load(); }
+      catch (error) { showToast(error.message, true); }
+    }));
+  };
+  await load();
+}
+
+async function viewPublishTopic(view) {
+  const filters = await loadFilters();
+  view.innerHTML = `
+    ${pageHeader({ eyebrow: t("publish.eyebrow"), title: t("publish.title"), lead: t("publish.lead") })}
+    <div class="grid-2">
+      <form class="form panel" id="topic-form">
+        <div class="field"><label for="title">${t("publish.titleLabel")}</label>
+          <input class="input" id="title" name="title" required minlength="10" maxlength="200"></div>
+        <div class="field"><label for="description">${t("publish.descriptionLabel")}</label>
+          <textarea class="textarea" id="description" name="description" required minlength="30"
+            placeholder="${t("publish.descriptionPlaceholder")}"></textarea></div>
+        <div class="form-row">
+          <div class="field"><label for="research_line">${t("publish.lineLabel")}</label>
+            <input class="input" id="research_line" name="research_line" list="lines" required>
+            <datalist id="lines">${filters.research_lines.map((line) => `<option value="${escapeHtml(line)}">`).join("")}</datalist></div>
+          <div class="field"><label for="max_students">${t("publish.seatsLabel")}</label>
+            <select class="select" id="max_students" name="max_students">
+              ${[1, 2, 3].map((count) => `<option value="${count}">${t("publish.seatsOption", { count })}</option>`).join("")}
+            </select></div>
+        </div>
+        <div class="field"><label for="program">${t("publish.programLabel")}</label>
+          <input class="input" id="program" name="program" value="${escapeHtml(state.user.program)}" required></div>
+        <div class="field"><label for="keywords">${t("publish.keywordsLabel")}</label>
+          <input class="input" id="keywords" name="keywords" placeholder="${t("common.commaSeparated")}"></div>
+        <div id="form-error"></div>
+        <div class="form-actions">
+          <button class="btn btn--primary" type="submit">${t("publish.submit")}</button>
+          <a class="btn btn--secondary" href="#/my-topics">${t("common.cancel")}</a>
+        </div>
+      </form>
+      <aside id="live-similarity" aria-live="polite">${emptyState(t("publish.panelTitle"), t("publish.panelText"))}</aside>
+    </div>`;
+
+  const form = view.querySelector("#topic-form");
+  const panel = view.querySelector("#live-similarity");
+
+  // Live check while typing uses only the fast lexical engine; the AI runs on submit.
+  const check = debounce(async () => {
+    const { title, description, keywords } = formToObject(form);
+    if (title.trim().length < 5) return;
+    panel.innerHTML = similarityPanelHtml(null, { checking: true });
+    try {
+      const similarity = await api("/api/topics/similarity", { method: "POST", body: { title, description, keywords, semantic: false } });
+      panel.innerHTML = similarityPanelHtml(similarity);
+    } catch { /* live check is best-effort */ }
+  }, 600);
+  ["title", "description", "keywords"].forEach((name) => form[name].addEventListener("input", check));
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = { ...formToObject(form), max_students: Number(form.max_students.value) };
+    const errorBox = view.querySelector("#form-error");
+    errorBox.innerHTML = "";
+    await withBusyButton(submitButton(event), state.ai.enabled ? t("publish.submitting") : null, async () => {
+      try {
+        const result = await api("/api/topics", { method: "POST", body: payload });
+        state.filters = null;
+        showToast(result.similar_topics.length ? t("publish.publishedWithSimilar") : t("publish.published"));
+        location.hash = "#/my-topics";
+      } catch (error) {
+        errorBox.innerHTML = errorAlert(error);
+        if (error.detail?.similar_topics) {
+          panel.innerHTML = similarityPanelHtml({ matches: error.detail.similar_topics, semantic_used: state.ai.enabled });
+        }
+      }
+    });
+  });
+}
