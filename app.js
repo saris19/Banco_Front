@@ -535,3 +535,125 @@ function upcomingHtml(tracks, role) {
         </tr>`).join("")}</tbody>
     </table></div>`;
 }
+
+/* ---------- Explore topics ---------- */
+
+async function loadFilters() {
+  if (!state.filters) state.filters = await api("/api/topics/filters");
+  return state.filters;
+}
+
+async function viewExplore(view) {
+  const filters = await loadFilters();
+  view.innerHTML = `
+    ${pageHeader({ eyebrow: t("explore.eyebrow"), title: t("explore.title"), lead: t("explore.lead") })}
+    <form class="toolbar" role="search" id="filters">
+      <div class="field field--search"><label class="visually-hidden" for="q">${t("explore.search")}</label>
+        <input class="input" id="q" name="q" type="search" placeholder="${t("explore.searchPlaceholder")}"></div>
+      <div class="field"><label class="visually-hidden" for="status">${t("explore.statusLabel")}</label>
+        <select class="select" id="status" name="status">
+          <option value="">${t("explore.allStatuses")}</option>
+          <option value="available" selected>${t("explore.filterAvailable")}</option>
+          <option value="assigned">${t("explore.filterAssigned")}</option>
+          <option value="closed">${t("explore.filterClosed")}</option>
+        </select></div>
+      <div class="field"><label class="visually-hidden" for="research_line">${t("explore.lineLabel")}</label>
+        <select class="select" id="research_line" name="research_line">
+          <option value="">${t("explore.allLines")}</option>
+          ${filters.research_lines.map((line) => `<option>${escapeHtml(line)}</option>`).join("")}
+        </select></div>
+    </form>
+    <div id="results">${skeletons()}</div>`;
+
+  const form = view.querySelector("#filters");
+  const results = view.querySelector("#results");
+
+  const load = async () => {
+    const params = new URLSearchParams(Object.entries(formToObject(form)).filter(([, value]) => value));
+    results.innerHTML = skeletons();
+    try {
+      const topics = await api(`/api/topics?${params}`);
+      results.innerHTML = topics.length
+        ? `<p class="results-meta">${t("explore.count", { count: topics.length })}</p>
+           <ol class="catalog">${topics.map(topicItemHtml).join("")}</ol>`
+        : emptyState(t("explore.emptyTitle"), t("explore.emptyText"));
+      bindTopicItems(results, topics, load);
+    } catch (error) {
+      results.innerHTML = errorAlert(error);
+    }
+  };
+
+  form.addEventListener("input", debounce(load, 300));
+  form.addEventListener("submit", (event) => event.preventDefault());
+  load();
+}
+
+function bindTopicItems(container, topics, onChange) {
+  container.querySelectorAll("[data-topic]").forEach((item) => {
+    const open = () => openTopicDialog(topics.find((topic) => topic.id === Number(item.dataset.topic)), onChange);
+    item.addEventListener("click", open);
+    item.addEventListener("keydown", (event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), open()));
+  });
+}
+
+function seatsText(topic) {
+  return t("explore.seats", { accepted: topic.accepted_count, max: topic.max_students });
+}
+
+function topicItemHtml(topic) {
+  return `
+    <li class="catalog__item" data-topic="${topic.id}" tabindex="0" aria-label="${escapeHtml(topic.title)}">
+      <div>
+        <h3>${escapeHtml(topic.title)}</h3>
+        <p>${escapeHtml(topic.description)}</p>
+        <div class="meta"><span>${escapeHtml(topic.research_line)}</span><span>${escapeHtml(topic.professor_name)}</span>
+          <span>${t("explore.publishedOn", { date: formatDateTime(topic.created_at) })}</span></div>
+      </div>
+      <div class="catalog__side">${statusLabel(topic.status)}<span>${seatsText(topic)}</span></div>
+    </li>`;
+}
+
+function openTopicDialog(topic, onChange) {
+  const isStudent = state.user.role === "student";
+  const canApply = isStudent && topic.status === "available";
+  const keywords = topic.keywords.split(",").map((keyword) => keyword.trim()).filter(Boolean);
+
+  dialogBody.innerHTML = `
+    <div class="dialog__head">
+      <div><p class="eyebrow">${escapeHtml(topic.research_line)}</p><h2 id="dialog-title">${escapeHtml(topic.title)}</h2></div>
+      <button class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x")}</button>
+    </div>
+    <dl class="facts">
+      <dt>${t("myTopics.colStatus")}</dt><dd>${statusLabel(topic.status)}</dd>
+      <dt>${t("explore.factAdvisor")}</dt><dd>${escapeHtml(topic.professor_name)}</dd>
+      <dt>${t("explore.factSeats")}</dt><dd>${seatsText(topic)} · ${topic.pending_count} ${t("myTopics.colPending").toLowerCase()}</dd>
+      <dt>${t("explore.factPublished")}</dt><dd>${formatDateTime(topic.created_at)}</dd>
+      ${keywords.length ? `<dt>${t("publish.keywordsLabel")}</dt><dd>${keywords.map(escapeHtml).join(", ")}</dd>` : ""}
+    </dl>
+    <p>${escapeHtml(topic.description)}</p>
+    ${canApply ? `
+      <form class="form" id="apply-form">
+        <div class="field"><label for="motivation">${t("explore.motivationLabel")}</label>
+          <textarea class="textarea" id="motivation" name="motivation" minlength="20" required
+            placeholder="${t("explore.motivationPlaceholder")}"></textarea>
+          <span class="hint">${t("explore.motivationHint")}</span></div>
+        <div id="apply-error"></div>
+        <div class="form-actions"><button class="btn btn--primary" type="submit">${t("explore.apply")}</button></div>
+      </form>`
+      : isStudent ? `<div class="alert alert--info">${t("explore.notOpen", { status: t(`status.${topic.status}`).toLowerCase() })}</div>` : ""}`;
+
+  dialogBody.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  const form = dialogBody.querySelector("#apply-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/applications", { method: "POST", body: { topic_id: topic.id, motivation: form.motivation.value } });
+      dialog.close();
+      showToast(t("explore.applied"));
+      onChange?.();
+    } catch (error) {
+      dialogBody.querySelector("#apply-error").innerHTML = errorAlert(error);
+    }
+  });
+  dialog.showModal();
+}
