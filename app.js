@@ -778,3 +778,47 @@ function recommendationHtml(item) {
       <div><button class="btn btn--secondary btn--sm" data-open-topic="${item.topic_id}">${t("recommend.view")}</button></div>
     </article>`;
 }
+
+/* ---------- Student: my applications ---------- */
+
+async function viewMyApplications(view) {
+  view.innerHTML = `
+    ${pageHeader({ eyebrow: t("myApplications.eyebrow"), title: t("myApplications.title"), lead: t("myApplications.lead") })}
+    <div id="list">${skeletons()}</div>`;
+  const list = view.querySelector("#list");
+
+  const load = async () => {
+    const applications = await api("/api/applications/mine");
+    if (!applications.length) {
+      list.innerHTML = emptyState(t("myApplications.emptyTitle"), t("myApplications.emptyText"),
+        `<a class="btn btn--primary" href="#/topics">${t("nav.explore")}</a>`);
+      return;
+    }
+    list.innerHTML = `<div class="entries">${applications.map((application) => `
+      <article class="entry">
+        <div class="entry__head"><h3>${escapeHtml(application.topic_title)}</h3>${statusLabel(application.status)}</div>
+        <p class="quote">${escapeHtml(application.motivation)}</p>
+        ${applicationResponseHtml(application, t("myApplications.response"))}
+        <div class="meta" style="margin-top:0"><span>${t("common.sent", { date: formatDateTime(application.created_at) })}</span>
+          ${application.reviewed_at ? `<span>${t("common.reviewed", { date: formatDateTime(application.reviewed_at) })}</span>` : ""}</div>
+        ${application.status === "pending" ? `<div><button class="btn btn--danger btn--sm" data-withdraw="${application.id}">${t("myApplications.withdraw")}</button></div>` : ""}
+      </article>`).join("")}</div>`;
+    list.querySelectorAll("[data-withdraw]").forEach((button) =>
+      button.addEventListener("click", async () => {
+        if (!confirm(t("myApplications.confirmWithdraw"))) return;
+        try {
+          await api(`/api/applications/${button.dataset.withdraw}/withdraw`, { method: "POST" });
+          showToast(t("myApplications.withdrawn"));
+          load();
+        } catch (error) { showToast(error.message, true); }
+      })
+    );
+  };
+  await load();
+}
+
+/** Professor feedback, or the system reason when the application was closed automatically. */
+function applicationResponseHtml(application, label) {
+  const text = application.feedback || (application.closure_reason ? t(`closureReasons.${application.closure_reason}`) : "");
+  return text ? `<div class="feedback"><strong>${label}</strong> ${escapeHtml(text)}</div>` : "";
+}
