@@ -725,3 +725,56 @@ async function viewSimilarityChecker(view) {
     });
   });
 }
+
+/* ---------- Student: AI recommendations ---------- */
+
+async function viewRecommendations(view) {
+  const header = pageHeader({ eyebrow: t("recommend.eyebrow"), title: t("recommend.title"), lead: t("recommend.lead") });
+  if (!state.ai.enabled) {
+    view.innerHTML = header + emptyState(t("recommend.disabledTitle"), t("recommend.disabledText"));
+    return;
+  }
+  view.innerHTML = `${header}
+    <div class="grid-2">
+      <form class="form panel" id="interests-form">
+        <div class="field"><label for="interests">${t("recommend.interestsLabel")}</label>
+          <textarea class="textarea" id="interests" name="interests" minlength="10" required placeholder="${t("recommend.interestsPlaceholder")}"></textarea></div>
+        <div class="form-actions"><button class="btn btn--primary" type="submit">${t("recommend.submit")}</button></div>
+        <p class="hint">${t("recommend.disclaimer")}</p>
+      </form>
+      <div id="recommendations" aria-live="polite">${emptyState(t("recommend.emptyTitle"), t("recommend.emptyText"))}</div>
+    </div>`;
+
+  const form = view.querySelector("#interests-form");
+  const output = view.querySelector("#recommendations");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    output.innerHTML = loading(t("recommend.loading"));
+    await withBusyButton(submitButton(event), null, async () => {
+      try {
+        const items = await api("/api/ai/recommendations", { method: "POST", body: formToObject(form) });
+        output.innerHTML = items.length
+          ? `<div class="entries">${items.map(recommendationHtml).join("")}</div>`
+          : emptyState(t("recommend.noneTitle"), t("recommend.noneText"));
+        output.querySelectorAll("[data-open-topic]").forEach((button) =>
+          button.addEventListener("click", async () => openTopicDialog(await api(`/api/topics/${button.dataset.openTopic}`)))
+        );
+      } catch (error) {
+        output.innerHTML = error.detail?.code === "student_already_assigned"
+          ? emptyState(t("recommend.assignedTitle"), t("recommend.assignedText"), `<a class="btn btn--secondary" href="#/thesis">${t("nav.myThesis")}</a>`)
+          : errorAlert(error);
+      }
+    });
+  });
+}
+
+function recommendationHtml(item) {
+  const percent = Math.round(item.fit_score * 100);
+  return `
+    <article class="entry">
+      <div class="entry__head"><h3>${escapeHtml(item.title)}</h3><span class="mono muted">${t("recommend.fit", { percent })}</span></div>
+      <div class="meta" style="margin-top:0"><span>${escapeHtml(item.research_line)}</span><span>${escapeHtml(item.professor_name)}</span></div>
+      <p class="quote">${escapeHtml(item.reason)}</p>
+      <div><button class="btn btn--secondary btn--sm" data-open-topic="${item.topic_id}">${t("recommend.view")}</button></div>
+    </article>`;
+}
