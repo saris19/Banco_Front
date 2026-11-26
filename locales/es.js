@@ -77,4 +77,21 @@ export default {
     ai_disabled: "El asistente de IA no está configurado en el servidor.",
     ai_unavailable: "El asistente de IA no respondió. Intenta de nuevo en un momento.",
   },
+
+  nav: {
+    home: "Inicio",
+    explore: "Explorar temas",
+    check: "Verificar idea",
+    recommend: "Recomendaciones IA",
+    myApplications: "Mis postulaciones",
+    myThesis: "Mi trabajo de grado",
+    myTopics: "Mis temas",
+    applications: "Postulaciones",
+    advisees: "Mis asesorados",
+    tracking: "Seguimiento",
+    users: "Usuarios",
+    mainLabel: "Principal",
+    aiOn: "Asistente IA: activo",
+    aiOff: "Asistente IA: no configurado",
+  },
 };
