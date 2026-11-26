@@ -1166,3 +1166,127 @@ async function viewStudentThesis(view) {
     })
   );
 }
+
+/* Advisor / admin view of one thesis: define milestones, review deliveries, AI help. */
+async function viewTrackDetail(view, applicationId) {
+  view.innerHTML = skeletons(3);
+  const track = await api(`/api/milestones/tracks/${applicationId}`);
+  const aiButton = (attributes, label) =>
+    state.ai.enabled ? `<button type="button" class="btn btn--secondary btn--sm" ${attributes}>${label} ${aiTag()}</button>` : "";
+
+  view.innerHTML = `
+    <a class="back-link" href="#/thesis">${t("thesis.back")}</a>
+    ${trackHeaderHtml(track, state.user.role === "admin" ? t("thesis.adminEyebrow") : t("thesis.advisorEyebrow"))}
+    <div class="section-head">
+      <h2 class="section-title">${t("thesis.milestonesTitle")}</h2>
+      ${aiButton('id="ai-plan"', t("thesis.aiPlan"))}
+    </div>
+    <div id="ai-plan-output"></div>
+    ${track.milestones.length
+      ? `<ol class="timeline">${track.milestones.map((milestone) => milestoneHtml(milestone, advisorActionsHtml(milestone, aiButton))).join("")}</ol>`
+      : emptyState(t("thesis.noMilestonesAdvisor"))}
+    <section class="section">
+      <form class="form panel" id="milestone-form">
+        <h2 class="panel__title">${t("thesis.addTitle")}</h2>
+        <div class="form-row">
+          <div class="field"><label for="m-title">${t("thesis.titleLabel")}</label><input class="input" id="m-title" name="title" required minlength="3" maxlength="160"></div>
+          <div class="field"><label for="m-due">${t("thesis.dueLabel")}</label><input class="input" id="m-due" name="due_date" type="date" required min="${localIsoDate()}" value="${localIsoDate(14)}"></div>
+        </div>
+        <div class="field"><label for="m-description">${t("thesis.descriptionLabel")}</label><textarea class="textarea" id="m-description" name="description" style="min-height:80px"></textarea></div>
+        <div class="form-error"></div>
+        <div class="form-actions"><button class="btn btn--primary" type="submit">${t("thesis.add")}</button></div>
+      </form>
+    </section>`;
+
+  const reload = () => viewTrackDetail(view, applicationId);
+  const createMilestone = (milestone) => api("/api/milestones", { method: "POST", body: { application_id: applicationId, ...milestone } });
+
+  // Add a milestone manually.
+  const addForm = view.querySelector("#milestone-form");
+  addForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await createMilestone(formToObject(addForm));
+      showToast(t("thesis.added"));
+      reload();
+    } catch (error) {
+      addForm.querySelector(".form-error").innerHTML = errorAlert(error);
+    }
+  });
+
+  // Review a delivery.
+  view.querySelectorAll("[data-review-milestone]").forEach((form) =>
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await api(`/api/milestones/${form.dataset.reviewMilestone}/review`, {
+          method: "POST", body: { decision: submitButton(event).value, feedback: form.feedback.value },
+        });
+        showToast(t("thesis.reviewed"));
+        reload();
+      } catch (error) {
+        form.querySelector(".form-error").innerHTML = errorAlert(error);
+      }
+    })
+  );
+
+  // Delete a milestone without deliveries.
+  view.querySelectorAll("[data-delete-milestone]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      if (!confirm(t("thesis.confirmDelete"))) return;
+      try {
+        await api(`/api/milestones/${button.dataset.deleteMilestone}`, { method: "DELETE" });
+        showToast(t("thesis.deleted"));
+        reload();
+      } catch (error) { showToast(error.message, true); }
+    })
+  );
+
+  // AI: draft the review of a delivery into the feedback field.
+  view.querySelectorAll("[data-ai-feedback]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      const form = view.querySelector(`[data-review-milestone="${button.dataset.aiFeedback}"]`);
+      const output = form.querySelector(".ai-draft");
+      output.innerHTML = loading(t("thesis.aiDrafting"));
+      await withBusyButton(button, null, async () => {
+        try {
+          const draft = await api(`/api/ai/milestones/${button.dataset.aiFeedback}/feedback-draft`, { method: "POST" });
+          form.feedback.value = draft.feedback;
+          output.innerHTML = feedbackDraftHtml(draft);
+        } catch (error) {
+          output.innerHTML = errorAlert(error);
+        }
+      });
+    })
+  );
+
+  // AI: propose a milestone plan; the advisor adds the ones they want.
+  view.querySelector("#ai-plan")?.addEventListener("click", async (event) => {
+    const output = view.querySelector("#ai-plan-output");
+    output.innerHTML = loading(t("thesis.aiPlanning"));
+    await withBusyButton(event.currentTarget, null, async () => {
+      try {
+        const { milestones } = await api(`/api/ai/tracks/${applicationId}/milestone-plan`, { method: "POST" });
+        output.innerHTML = planSuggestionHtml(milestones);
+        const addSuggestion = async (button) => {
+          await createMilestone(milestones[Number(button.dataset.suggestion)]);
+          button.disabled = true;
+          button.textContent = t("thesis.addedSuggestion");
+        };
+        output.querySelectorAll("[data-suggestion]").forEach((button) =>
+          button.addEventListener("click", async () => {
+            try { await addSuggestion(button); } catch (error) { showToast(error.message, true); }
+          })
+        );
+        output.querySelector("#add-all-suggestions")?.addEventListener("click", async () => {
+          try {
+            for (const button of output.querySelectorAll("[data-suggestion]:not(:disabled)")) await addSuggestion(button);
+            reload();
+          } catch (error) { showToast(error.message, true); }
+        });
+      } catch (error) {
+        output.innerHTML = errorAlert(error);
+      }
+    });
+  });
+}
