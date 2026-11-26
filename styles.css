@@ -277,3 +277,36 @@ td.date { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--
 .progress__fill { height: 100%; background: var(--accent); }
 .progress-line { display: grid; gap: 6px; font-size: 13.5px; }
 .progress-line__text { display: flex; justify-content: space-between; gap: var(--space-3); }
+
+/* ===== Thesis detail ===== */
+.summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: 14px; color: var(--text-muted); margin-top: var(--space-3); }
+.summary strong { color: var(--text); }
+.summary__alert { color: var(--danger); }
+.summary-progress { max-width: 520px; margin-top: var(--space-4); }
+
+.timeline { list-style: none; margin: 0; padding: 0; counter-reset: milestone; }
+.milestone { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--space-4); position: relative; padding-bottom: var(--space-5); }
+.milestone:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 1px; background: var(--border-strong); }
+.milestone__number {
+  counter-increment: milestone; width: 32px; height: 32px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong); background: var(--bg); display: grid; place-items: center;
+  font-family: var(--font-serif); font-weight: 600; font-size: 14px; color: var(--text-muted);
+}
+.milestone__number::before { content: counter(milestone); }
+.milestone--approved .milestone__number { border-color: var(--success); color: var(--success); }
+.milestone--submitted .milestone__number { border-color: var(--info); color: var(--info); }
+.milestone--needs_changes .milestone__number { border-color: var(--warning); color: var(--warning); }
+.milestone--overdue .milestone__number { border-color: var(--danger); color: var(--danger); }
+.milestone__body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4) var(--space-5); display: grid; gap: var(--space-3); }
+.milestone__head { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; }
+.milestone__head h3 { font-size: 16px; }
+.milestone__statuses { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.milestone__date { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+.milestone__date .due { margin-left: var(--space-2); }
+.due--overdue { color: var(--danger); }
+.due--soon { color: var(--warning); }
+.milestone p { font-size: 14.5px; }
+.milestone__form { border-top: 1px solid var(--border); padding-top: var(--space-4); gap: var(--space-3); }
+.milestone__form h4 { font-size: 14.5px; }
+.delivery { border-left: 2px solid var(--info); padding-left: var(--space-3); display: grid; gap: 4px; }
+.delivery a { font-size: 14px; }
