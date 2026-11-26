@@ -1,0 +1,52 @@
+/* ===== Design tokens =====
+   Editorial / institutional look: paper background, serif headings,
+   one ink-blue accent, hairline rules, no decorative gradients or shadows. */
+:root {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-muted: #efede7;
+  --text: #1b1d1f;
+  --text-muted: #5f6368;
+  --border: #dedbd2;
+  --border-strong: #c3bfb3;
+
+  --accent: #1f4d7a;
+  --accent-hover: #173b5e;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e7edf3;
+
+  --success: #2f6b3a;
+  --warning: #8a5a00;
+  --danger: #a3302a;
+  --info: #1f4d7a;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --radius: 4px;
+  --sidebar-width: 236px;
+
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --transition: 120ms ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1d1d1b;
+    --surface-muted: #252522;
+    --text: #e9e7e1;
+    --text-muted: #a3a097;
+    --border: #34332f;
+    --border-strong: #4a4843;
+    --accent: #8fb3d9;
+    --accent-hover: #b0cbe6;
+    --accent-contrast: #10202f;
+    --accent-soft: #22303d;
+    --success: #7fbf8a;
+    --warning: #d9a84e;
+    --danger: #e08a82;
+    --info: #8fb3d9;
+  }
+}
