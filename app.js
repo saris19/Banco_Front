@@ -1,0 +1,162 @@
+// Thesis Project Bank — frontend (vanilla JS, hash router).
+// All interface copy comes from locales/es.js through t().
+import { hasTranslation, locale, t } from "./i18n.js";
+import { icon } from "./icons.js";
+
+const appRoot = document.getElementById("app");
+const dialog = document.getElementById("dialog");
+const dialogBody = document.getElementById("dialog-body");
+
+const state = { user: null, filters: null, ai: { enabled: false } };
+
+const DEMO_PASSWORD = "demo1234";
+const DEMO_ACCOUNTS = [
+  { email: "camila.ortiz@demo.edu.co", name: "Camila Ortiz", roleKey: "auth.demoStudent" },
+  { email: "juan.erazo@demo.edu.co", name: "Juan David Erazo", roleKey: "auth.demoAdvisee" },
+  { email: "andres.munoz@demo.edu.co", name: "Andrés Muñoz", roleKey: "auth.demoProfessor" },
+  { email: "admin@demo.edu.co", name: "Coordinación", roleKey: "auth.demoAdmin" },
+];
+
+/* ---------- Utilities ---------- */
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[ch]);
+}
+
+/** Formats a naive UTC datetime string returned by the API. */
+function formatDateTime(isoString) {
+  if (!isoString) return "";
+  return new Date(isoString + "Z").toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function parseDay(isoDate) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** Formats a calendar date (YYYY-MM-DD) without timezone shifts. */
+function formatDay(isoDate) {
+  return isoDate ? parseDay(isoDate).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "";
+}
+
+function localIsoDate(offsetDays = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function daysUntil(isoDate) {
+  return Math.round((parseDay(isoDate) - parseDay(localIsoDate())) / 86_400_000);
+}
+
+/** "martes, 17 de noviembre" -> "Martes, 17 de noviembre" */
+function todayLabel() {
+  const text = new Date().toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Short relative deadline text: "Vence hoy", "En 5 días", "Vencido hace 2 d"... */
+function dueText(milestone) {
+  if (milestone.status === "submitted") return { text: t("dashboard.awaitingReview"), tone: "" };
+  const days = daysUntil(milestone.due_date);
+  if (days < 0) return { text: t("dashboard.overdueBy", { days: -days }), tone: "overdue" };
+  if (days === 0) return { text: t("dashboard.dueToday"), tone: "soon" };
+  if (days === 1) return { text: t("dashboard.dueTomorrow"), tone: "soon" };
+  return { text: t("dashboard.dueIn", { days }), tone: days <= 7 ? "soon" : "" };
+}
+
+function dueHtml(milestone) {
+  const { text, tone } = dueText(milestone);
+  return `<span class="due ${tone ? `due--${tone}` : ""}">${text}</span>`;
+}
+
+function debounce(fn, wait = 400) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
+
+function statusLabel(status) {
+  return `<span class="status status--${status}">${t(`status.${status}`)}</span>`;
+}
+
+function aiTag() {
+  return `<span class="ai-tag">${t("common.ai")}</span>`;
+}
+
+function showToast(message, isError = false) {
+  const toast = document.createElement("div");
+  toast.className = `toast${isError ? " toast--error" : ""}`;
+  toast.textContent = message;
+  document.getElementById("toasts").appendChild(toast);
+  setTimeout(() => toast.remove(), 4200);
+}
+
+function emptyState(title, text = "", actionHtml = "") {
+  return `<div class="empty"><h3>${title}</h3><p>${text}</p>${actionHtml}</div>`;
+}
+
+function errorAlert(error) {
+  return `<div class="alert alert--error" role="alert">${escapeHtml(error.message)}</div>`;
+}
+
+function loading(text) {
+  return `<p class="loading">${text.replace(/…$/, "")}</p>`;
+}
+
+function skeletons(count = 4) {
+  return Array.from({ length: count }, () => '<div class="skeleton" aria-hidden="true"></div>').join("");
+}
+
+function formToObject(form) {
+  return Object.fromEntries(new FormData(form).entries());
+}
+
+function progressBar(percent, label) {
+  return `<div class="progress" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(label)}">
+    <div class="progress__fill" style="width:${percent}%"></div></div>`;
+}
+
+function progressLine(progress) {
+  return `
+    <div class="progress-line">
+      <div class="progress-line__text"><span>${t("thesis.progress", { approved: progress.approved, total: progress.total })}</span>
+        <span class="mono">${progress.percent}%</span></div>
+      ${progressBar(progress.percent, t("thesis.progressLabel"))}
+    </div>`;
+}
+
+function pageHeader({ eyebrow = "", title, lead = "", actions = "" }) {
+  return `
+    <header class="page-header">
+      <div>
+        ${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ""}
+        <h1 class="page-title">${title}</h1>
+        ${lead ? `<p class="page-lead">${lead}</p>` : ""}
+      </div>
+      ${actions ? `<div class="page-header__actions">${actions}</div>` : ""}
+    </header>`;
+}
+
+/** The button that submitted a form (falls back to its first submit button, e.g. on Enter). */
+function submitButton(event) {
+  return event.submitter ?? event.target.querySelector("[type=submit]");
+}
+
+/** Disables a button while an async action runs and shows a temporary label. */
+async function withBusyButton(button, busyLabel, action) {
+  const original = button.innerHTML;
+  button.disabled = true;
+  if (busyLabel) button.textContent = busyLabel;
+  try {
+    return await action();
+  } finally {
+    button.disabled = false;
+    button.innerHTML = original;
+  }
+}
