@@ -1125,3 +1125,44 @@ function milestoneHtml(milestone, actionsHtml) {
       </div>
     </li>`;
 }
+
+/* Student view: their thesis and the milestones they must deliver. */
+async function viewStudentThesis(view) {
+  view.innerHTML = skeletons(3);
+  const [track] = await api("/api/milestones/tracks");
+  if (!track) {
+    view.innerHTML = `${pageHeader({ eyebrow: t("thesis.studentEyebrow"), title: t("nav.myThesis") })}
+      ${emptyState(t("thesis.noThesisTitle"), t("thesis.noThesisText"), `<a class="btn btn--primary" href="#/topics">${t("nav.explore")}</a>`)}`;
+    return;
+  }
+  const canSubmit = (milestone) => milestone.status === "pending" || milestone.status === "needs_changes";
+  view.innerHTML = `
+    ${trackHeaderHtml(track, t("thesis.studentEyebrow"))}
+    <h2 class="section-title">${t("thesis.milestonesTitle")}</h2>
+    ${track.milestones.length
+      ? `<ol class="timeline">${track.milestones.map((milestone) => milestoneHtml(milestone, canSubmit(milestone) ? `
+          <form class="form milestone__form" data-submit="${milestone.id}">
+            <h4>${milestone.status === "needs_changes" ? t("thesis.resubmitTitle") : t("thesis.submitTitle")}</h4>
+            <div class="field"><label for="sub-${milestone.id}">${t("thesis.submissionLabel")}</label>
+              <textarea class="textarea" id="sub-${milestone.id}" name="submission_text" minlength="20" required
+                placeholder="${t("thesis.submissionPlaceholder")}"></textarea></div>
+            <div class="field"><label for="url-${milestone.id}">${t("thesis.submissionUrlLabel")} (${t("common.optional")})</label>
+              <input class="input" id="url-${milestone.id}" name="submission_url" type="url" placeholder="https://"></div>
+            <div class="form-error"></div>
+            <div class="form-actions"><button class="btn btn--primary btn--sm" type="submit">${t("thesis.submit")}</button></div>
+          </form>` : "")).join("")}</ol>`
+      : emptyState(t("thesis.noMilestonesStudent"))}`;
+
+  view.querySelectorAll("[data-submit]").forEach((form) =>
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await api(`/api/milestones/${form.dataset.submit}/submit`, { method: "POST", body: formToObject(form) });
+        showToast(t("thesis.submitted"));
+        viewStudentThesis(view);
+      } catch (error) {
+        form.querySelector(".form-error").innerHTML = errorAlert(error);
+      }
+    })
+  );
+}
