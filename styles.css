@@ -180,3 +180,31 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .bar__track { height: 6px; background: var(--surface-muted); border-radius: 1px; overflow: hidden; }
 .bar__fill { height: 100%; background: var(--accent); }
 .bar__value { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); text-align: right; }
+
+/* ===== Forms ===== */
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-5); }
+.toolbar .field { flex: 1 1 180px; }
+.toolbar .field--search { flex: 3 1 320px; }
+.form { display: grid; gap: var(--space-4); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+.field { display: grid; gap: 5px; }
+.field label { font-size: 13.5px; font-weight: 500; }
+.input, .select, .textarea {
+  width: 100%; padding: 8px 10px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--surface);
+}
+.input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.textarea { min-height: 110px; resize: vertical; }
+.form-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+/* ===== Status labels ===== */
+.status {
+  display: inline-block; white-space: nowrap; font-size: 12.5px; font-weight: 500; line-height: 1.4;
+  padding: 1px 7px; border: 1px solid currentColor; border-radius: 2px;
+}
+.status--available, .status--accepted, .status--approved { color: var(--success); }
+.status--assigned, .status--submitted { color: var(--info); }
+.status--pending, .status--needs_changes { color: var(--warning); }
+.status--closed, .status--withdrawn { color: var(--text-muted); }
+.status--rejected, .status--overdue { color: var(--danger); }
+.ai-tag { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 2px; padding: 0 4px; vertical-align: 1px; }
+.tag { font-size: 12.5px; color: var(--text-muted); }
