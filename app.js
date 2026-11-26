@@ -160,3 +160,39 @@ async function withBusyButton(button, busyLabel, action) {
     button.innerHTML = original;
   }
 }
+
+/* ---------- API client ---------- */
+
+class ApiError extends Error {
+  constructor(message, status, detail) {
+    super(message);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function errorMessage(detail) {
+  if (detail?.code && hasTranslation(`errors.${detail.code}`)) return t(`errors.${detail.code}`, detail);
+  if (detail?.message) return detail.message;
+  if (Array.isArray(detail)) return t("common.checkFields", { fields: detail.map((d) => d.loc.at(-1)).join(", ") });
+  return t("common.unexpectedError");
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const response = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: "same-origin",
+  });
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401 && state.user) {
+      state.user = null;
+      renderLogin();
+    }
+    throw new ApiError(errorMessage(data.detail), response.status, data.detail);
+  }
+  return data;
+}
