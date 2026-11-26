@@ -1045,3 +1045,42 @@ async function viewUsers(view) {
   });
   await load();
 }
+
+/* ---------- Thesis tracking (milestones) ---------- */
+
+async function viewThesis(view, applicationId) {
+  if (state.user.role === "student") return viewStudentThesis(view);
+  if (applicationId) return viewTrackDetail(view, Number(applicationId));
+  return viewTrackList(view);
+}
+
+async function viewTrackList(view) {
+  const isAdmin = state.user.role === "admin";
+  view.innerHTML = `
+    ${pageHeader({
+      eyebrow: isAdmin ? t("thesis.adminEyebrow") : t("thesis.advisorEyebrow"),
+      title: isAdmin ? t("thesis.tracksTitleAdmin") : t("thesis.tracksTitleProfessor"),
+      lead: isAdmin ? t("thesis.tracksLeadAdmin") : t("thesis.tracksLead"),
+    })}
+    <div id="tracks">${skeletons()}</div>`;
+  const tracks = await api("/api/milestones/tracks");
+  const container = view.querySelector("#tracks");
+  if (!tracks.length) {
+    container.innerHTML = emptyState(t("thesis.noTracksTitle"), t("thesis.noTracksText"));
+    return;
+  }
+  container.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>${t("thesis.colStudent")}</th><th>${t("thesis.colTopic")}</th>${isAdmin ? `<th>${t("thesis.colAdvisor")}</th>` : ""}
+      <th style="min-width:170px">${t("thesis.colProgress")}</th><th class="num">${t("thesis.colToReview")}</th><th class="num">${t("thesis.colOverdue")}</th><th></th></tr></thead>
+    <tbody>${tracks.map((track) => `
+      <tr>
+        <td><strong>${escapeHtml(track.student_name)}</strong><div class="muted mono" style="font-size:12.5px">${escapeHtml(track.student_email)}</div></td>
+        <td>${escapeHtml(track.topic_title)}</td>
+        ${isAdmin ? `<td>${escapeHtml(track.advisor_name)}</td>` : ""}
+        <td>${progressBar(track.progress.percent, t("thesis.progressLabel"))}
+          <div class="muted mono" style="font-size:12.5px;margin-top:4px">${track.progress.approved}/${track.progress.total} · ${track.progress.percent}%</div></td>
+        <td class="num mono">${track.progress.submitted}</td>
+        <td class="num mono ${track.progress.overdue ? "text-danger" : ""}">${track.progress.overdue}</td>
+        <td><a href="#/thesis/${track.application_id}">${t("thesis.open")}</a></td>
+      </tr>`).join("")}</tbody></table></div>`;
+}
