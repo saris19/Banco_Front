@@ -240,3 +240,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .match--dup .bar__fill { background: var(--danger); }
 .match__reason { font-size: 13.5px; color: var(--text-muted); margin-top: 4px; }
 .engine-note { font-size: 12.5px; color: var(--text-muted); margin-top: var(--space-3); }
+
+/* ===== Assistant (AI) ===== */
+.assistant { border: 1px solid var(--border); background: var(--surface-muted); padding: var(--space-4); display: grid; gap: var(--space-3); margin-bottom: var(--space-4); border-radius: var(--radius); }
+.assistant__title { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.assistant ul { margin: 2px 0 0; padding-left: var(--space-5); font-size: 14px; }
+.loading { font-size: 14px; color: var(--text-muted); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.loading::after { content: "…"; animation: dots 1.2s steps(3, end) infinite; display: inline-block; width: 1em; overflow: hidden; vertical-align: bottom; }
+@keyframes dots { from { width: 0; } to { width: 1em; } }
+.suggestions { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-3); }
+.suggestions li { padding-left: var(--space-2); }
+.suggestions__row { display: flex; justify-content: space-between; gap: var(--space-4); align-items: flex-start; }
+.suggestions p { font-size: 13.5px; color: var(--text-muted); }
+
+/* ===== Entries (applications, recommendations) ===== */
+.entries { display: grid; border-top: 1px solid var(--border); }
+.entry { padding: var(--space-5) 0; border-bottom: 1px solid var(--border); display: grid; gap: var(--space-3); }
+.entry__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
+.entry__head h3 { font-family: var(--font-serif); font-size: 18px; }
+.quote { border-left: 2px solid var(--border-strong); padding-left: var(--space-3); color: var(--text-muted); font-size: 14.5px; }
+.feedback { font-size: 14px; padding: var(--space-3); background: var(--surface-muted); border-radius: var(--radius); }
