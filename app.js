@@ -1290,3 +1290,52 @@ async function viewTrackDetail(view, applicationId) {
     });
   });
 }
+
+function advisorActionsHtml(milestone, aiButton) {
+  if (milestone.status === "submitted") {
+    return `
+      <form class="form milestone__form" data-review-milestone="${milestone.id}">
+        <div class="section-head" style="margin:0"><h4>${t("thesis.reviewTitle")}</h4>${aiButton(`data-ai-feedback="${milestone.id}"`, t("thesis.aiDraft"))}</div>
+        <div class="ai-draft" aria-live="polite"></div>
+        <div class="field"><label for="rf-${milestone.id}">${t("thesis.reviewFeedbackLabel")}</label>
+          <textarea class="textarea" id="rf-${milestone.id}" name="feedback" style="min-height:90px"></textarea></div>
+        <div class="form-error"></div>
+        <div class="form-actions">
+          <button class="btn btn--primary btn--sm" type="submit" value="approved">${t("thesis.approve")}</button>
+          <button class="btn btn--danger btn--sm" type="submit" value="needs_changes">${t("thesis.requestChanges")}</button>
+        </div>
+      </form>`;
+  }
+  if (milestone.status === "pending") {
+    return `<div><button class="btn btn--ghost btn--sm" data-delete-milestone="${milestone.id}">${t("thesis.delete")}</button></div>`;
+  }
+  return "";
+}
+
+function feedbackDraftHtml(draft) {
+  const list = (items) => `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+  return `
+    <div class="assistant">
+      <p class="assistant__title">${t("thesis.aiDraftTitle")}</p>
+      <p>${t("thesis.aiSuggests", { decision: `<strong>${t(`status.${draft.suggested_decision}`)}</strong>` })}</p>
+      <div class="grid-2" style="gap:var(--space-4)">
+        ${draft.strengths.length ? `<div><div class="label">${t("thesis.aiStrengths")}</div>${list(draft.strengths)}</div>` : ""}
+        ${draft.improvements.length ? `<div><div class="label">${t("thesis.aiImprovements")}</div>${list(draft.improvements)}</div>` : ""}
+      </div>
+      <p class="hint">${t("thesis.aiDraftNote")}</p>
+    </div>`;
+}
+
+function planSuggestionHtml(milestones) {
+  return `
+    <div class="assistant">
+      <div class="section-head" style="margin:0"><p class="assistant__title">${t("thesis.aiPlanTitle")}</p>
+        <button class="btn btn--primary btn--sm" id="add-all-suggestions">${t("thesis.addAllSuggestions")}</button></div>
+      <p class="hint">${t("thesis.aiPlanNote")}</p>
+      <ol class="suggestions">${milestones.map((milestone, index) => `
+        <li><div class="suggestions__row"><div><strong>${escapeHtml(milestone.title)}</strong> <span class="muted mono">${formatDay(milestone.due_date)}</span>
+          <p>${escapeHtml(milestone.description)}</p></div>
+          <button class="btn btn--secondary btn--sm" data-suggestion="${index}">${t("thesis.addSuggestion")}</button></div></li>`).join("")}
+      </ol>
+    </div>`;
+}
