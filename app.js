@@ -1339,3 +1339,47 @@ function planSuggestionHtml(milestones) {
       </ol>
     </div>`;
 }
+
+/* ---------- Boot ---------- */
+
+async function loadAiStatus() {
+  try {
+    state.ai = await api("/api/ai/status");
+  } catch {
+    state.ai = { enabled: false };
+  }
+}
+
+window.addEventListener("hashchange", router);
+dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+
+// Free hosting plans put the API to sleep when idle; the first request can take ~1 minute.
+async function waitForServer(maxAttempts = 12) {
+  const slowNotice = setTimeout(() => {
+    appRoot.innerHTML = `
+      <div style="min-height:100vh;display:grid;place-items:center;padding:24px">
+        <div style="max-width:520px"><p class="eyebrow">${t("boot.eyebrow")}</p>
+          <h1 class="page-title">${t("boot.title")}</h1>
+          <p class="page-lead">${t("boot.text")}</p></div>
+      </div>`;
+  }, 1500);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const response = await fetch("/api/health", { cache: "no-store" });
+      if (response.ok) break;
+    } catch { /* network error while the server boots */ }
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  clearTimeout(slowNotice);
+}
+
+(async function boot() {
+  await waitForServer();
+  try {
+    state.user = await api("/api/auth/me");
+    await loadAiStatus();
+  } catch {
+    state.user = null;
+  }
+  router();
+})();
